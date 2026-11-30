@@ -152,3 +152,19 @@ test('requests carry the extension and editor versions in the user agent', async
   assert.deepEqual([...new Set(agents)],[`opper-vscode/${version} vscode/1.145.2`]);
  }finally{global.fetch=old;p.dispose();}
 });
+
+test('streamed usage puts cost in the tooltip, and in the status text only when enabled', async()=>{
+ const old=global.fetch;
+ global.fetch=async(url)=>url.includes('/models')?Response.json(catalog):new Response('data: '+JSON.stringify({choices:[{delta:{content:'x'},finish_reason:'stop'}]})+'\n\ndata: '+JSON.stringify({choices:[],usage:{prompt_tokens:1500,completion_tokens:3,cost:0.0042,prompt_tokens_details:{cached_tokens:1000}}})+'\n\ndata: [DONE]\n\n');
+ const p=new OpperChatModelProvider({peekApiKey:async()=> 'synthetic',handleFailure:async()=>{}});
+ try{
+  await p.provideLanguageModelChatResponse(model,[{role:1,content:[new Text('Hi')]}],{},{report(){}},token);
+  assert.match(status.tooltip,/1,000 tokens from cache · Cost: \$0\.0042\nThis window: 1 request, \$0\.0042/);
+  assert.equal(status.text,'$(info) Opper: 25% input');
+  preferences={};const get=vs.workspace.getConfiguration;
+  vs.workspace.getConfiguration=()=>({get:(k,f)=>k==='showCostInStatusBar'?true:get().get(k,f)});
+  p.render();assert.equal(status.text,'$(info) Opper: 25% input · $0.0042');
+  p.resetUsage();assert.equal(status.text,'$(info) Opper: 25% input');assert.doesNotMatch(status.tooltip,/This window/);
+  vs.workspace.getConfiguration=get;
+ }finally{global.fetch=old;p.dispose();}
+});

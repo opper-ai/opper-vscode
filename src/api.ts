@@ -5,6 +5,7 @@
  */
 
 import { DONE, SSEDecoder, parseChunk } from './sse';
+import type { CompletionUsage } from './usage';
 
 /**
  * The retention facts behind `opper.zdr`. Each is `true` when content is held
@@ -113,7 +114,8 @@ export interface ChatCompletionChunk {
 		};
 		finish_reason?: string | null;
 	}[];
-	usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+	/** Final chunk only, with an empty `choices`; see usage.ts. */
+	usage?: CompletionUsage;
 	error?: { message?: string; type?: string; code?: string };
 }
 

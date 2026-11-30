@@ -77,6 +77,11 @@
         "category": "Opper"
       },
       {
+        "command": "opper.resetUsage",
+        "title": "Reset Usage Cost",
+        "category": "Opper"
+      },
+      {
         "command": "opper.budget",
         "title": "Show Budget",
         "category": "Opper"
@@ -110,6 +115,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "List your org's deployed **dynamic routes** as `dynamic/<name>`. The routing graph picks the model per request."
+        },
+        "opper.showCostInStatusBar": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Add what Opper requests in this window have cost to the **Opper** status bar item, e.g. `Opper: 4% input \u00b7 $0.12`. The cost is always in the item's tooltip. Copilot's own usage readout stays at zero for third-party providers, so this is where the gateway's figures appear."
         },
         "opper.login.clientId": {
           "type": "string",
