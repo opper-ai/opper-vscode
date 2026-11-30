@@ -1,7 +1,7 @@
 import { reasoningOptions } from './effort';
 import { chooseEffort, savedEffort } from './effort-control';
 import { ModelCatalog } from './model-catalog';
-import { contextSummary, estimateTokens, promptEstimate } from './context';
+import { contextLimits, contextSummary, estimateTokens, promptEstimate } from './context';
 import { credentialError } from './login-errors';
 import * as vscode from 'vscode';
 
@@ -138,13 +138,18 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 		const allowed = toChatInformation(entries, readFilter());
 		const current = allowed.find(entry => entry.id === model.id);
 		if (!current) { this.refresh(); throw new Error('This model is no longer available for this key. Select another Opper model.'); }
+		const entry = entries.find(e => e.id === current.id)!;
+		const limits = contextLimits(entry.context_length, entry.opper?.max_output_tokens);
 		const body: Record<string, unknown> = {
-			...reasoningOptions(entries.find(entry => entry.id === current.id)!, options.modelOptions, savedEffort(origin, current.id)),
+			...reasoningOptions(entry, options.modelOptions, savedEffort(origin, current.id)),
 			model: current.id,
 			messages: toOpenAIMessages(messages),
-			max_tokens: current.maxOutputTokens,
 		};
-		delete body.max_completion_tokens; // Use one output limit controlled by catalog metadata.
+		// One output limit, controlled by catalog metadata. Without a catalog cap
+		// none is sent and the provider's default applies.
+		delete body.max_tokens;
+		delete body.max_completion_tokens;
+		if (limits?.send) body.max_tokens = limits.output;
 		const tools = toOpenAITools(options.tools);
 		if (tools) {
 			body.tools = tools;
@@ -154,6 +159,7 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 		this.reportContext(current, estimated.tokens, false, estimated.hasMedia);
 
 		const pending = new ToolCallAccumulator();
+		let truncated = false;
 
 			for await (const chunk of client.streamChat(body, connection.signal)) {
 				if (Number.isSafeInteger(chunk.usage?.prompt_tokens) && chunk.usage!.prompt_tokens! >= 0) {
@@ -173,12 +179,19 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 				// Tool calls stream as fragments of a JSON string; they are only
 				// parseable once the model says it is done calling.
 				if (choice.finish_reason) {
-					pending.flush(progress);
+					truncated ||= choice.finish_reason === 'length';
+					pending.flush(progress, truncated);
 				}
 			}
 			// A stream that ends without a finish_reason still owes us whatever
 			// it accumulated.
-			pending.flush(progress);
+			pending.flush(progress, truncated);
+			if (truncated) {
+				// Otherwise a reply that hit the cap just stops mid-sentence.
+				progress.report(new vscode.LanguageModelTextPart(
+					`\n\n[Opper: the reply reached the model's output limit${body.max_tokens ? ` of ${Number(body.max_tokens).toLocaleString('en-US')} tokens` : ''} and was cut off.]\n`,
+				));
+			}
 		} catch (err) {
 			if (token.isCancellationRequested) {
 				return;
@@ -218,7 +231,7 @@ class ToolCallAccumulator {
 		}
 	}
 
-	flush(progress: vscode.Progress<vscode.LanguageModelResponsePart>): void {
+	flush(progress: vscode.Progress<vscode.LanguageModelResponsePart>, truncated = false): void {
 		for (const [index, slot] of this.byIndex) {
 			if (!slot.name) {
 				continue;
@@ -232,7 +245,9 @@ class ToolCallAccumulator {
 				// wrong input, or dropping it so the turn just stalls.
 				progress.report(
 					new vscode.LanguageModelTextPart(
-						`\n[opper: tool call "${slot.name}" arrived with unparseable arguments and was not run]\n`,
+						truncated
+							? `\n[Opper: tool call "${slot.name}" was cut off at the model's output limit and was not run]\n`
+							: `\n[Opper: tool call "${slot.name}" arrived with unparseable arguments and was not run]\n`,
 					),
 				);
 				this.byIndex.delete(index);

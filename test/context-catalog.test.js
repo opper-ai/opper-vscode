@@ -6,8 +6,14 @@ const { credentialFromResponse } = require('../out/device-login.js');
 const { credentialError } = require('../out/login-errors.js');
 test('context bounds reject invalid metadata and never exceed the actual window', () => {
  for (const ctx of [undefined, 0, -1, NaN, Infinity, 1.5]) assert.equal(contextLimits(ctx, 100), undefined);
- for (const out of [-1, 0, 1024, 2048, NaN]) assert.equal(contextLimits(1024, out), undefined);
- assert.deepEqual(contextLimits(1024, undefined), {input:768, output:256});
+ for (const out of [-1, 0, NaN, 1.5]) assert.equal(contextLimits(1024, out), undefined);
+ assert.deepEqual(contextLimits(1024, 100), {input:924, output:100, send:true});
+ // No catalog cap: reserve a quarter of the window for history trimming, send none.
+ assert.deepEqual(contextLimits(1024, undefined), {input:768, output:256, send:false});
+ assert.deepEqual(contextLimits(1000000, undefined), {input:1000000-32768, output:32768, send:false});
+ // Cap at or above the window: the reply shares it, so carve a reserve rather than hide the model.
+ for (const out of [1024, 2048]) assert.deepEqual(contextLimits(1024, out), {input:768, output:256, send:true});
+ assert.deepEqual(contextLimits(262144, 262144), {input:262144-32768, output:32768, send:true});
 });
 test('context estimates include tools and Unicode, and mark media as unknown', () => {
  const plain = promptEstimate({messages:[{content:'hello'}]});

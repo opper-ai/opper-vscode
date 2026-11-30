@@ -101,8 +101,16 @@ test('the reply gets budget carved out of the context window', () => {
 test('an unknown output cap still reserves something', () => {
 	const noCap = { ...CHAT, opper: { ...CHAT.opper, max_output_tokens: undefined } };
 	const m = map([noCap])[0];
-	assert.strictEqual(m.maxOutputTokens, 4096);
-	assert.strictEqual(m.maxInputTokens, 200000 - 4096);
+	assert.strictEqual(m.maxOutputTokens, 32768);
+	assert.strictEqual(m.maxInputTokens, 200000 - 32768);
+});
+
+test('an output cap as large as the window keeps the model listed', () => {
+	// Many open models are listed with max_output_tokens == context_length.
+	const shared = { ...CHAT, context_length: 262144, opper: { ...CHAT.opper, max_output_tokens: 262144 } };
+	const m = map([shared])[0];
+	assert.strictEqual(m.maxOutputTokens, 32768);
+	assert.strictEqual(m.maxInputTokens, 262144 - 32768);
 });
 
 test('a model with no context figure at all is skipped, not invented', () => {

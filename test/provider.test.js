@@ -104,3 +104,39 @@ test('endpoint change while reading the credential never sends it to the new end
   assert.equal(calls,0);
  }finally{global.fetch=old;origin='https://api.opper.ai';p.dispose();}
 });
+
+test('no catalog output cap: no max_tokens is sent, and a cut-off reply says so', async()=>{
+ const old=global.fetch;let request;const parts=[];
+ const noCap={data:[{...catalog.data[0],opper:{...catalog.data[0].opper,max_output_tokens:undefined}}]};
+ global.fetch=async(url,opts)=>{
+  if(url.includes('/models'))return Response.json(noCap);
+  request=JSON.parse(opts.body);
+  return new Response('data: '+JSON.stringify({choices:[{delta:{content:'partial'},finish_reason:'length'}]})+'\n\ndata: [DONE]\n\n');
+ };
+ const p=new OpperChatModelProvider({peekApiKey:async()=> 'synthetic',handleFailure:async()=>{}});
+ try{
+  const [info]=await p.provideLanguageModelChatInformation({silent:true},token);
+  await p.provideLanguageModelChatResponse(info,[{role:1,content:[new Text('Hi')]}],{modelOptions:{max_tokens:5}},{report:part=>parts.push(part)},token);
+  assert.equal('max_tokens' in request,false);
+  assert.equal(parts[0].value,'partial');
+  assert.match(parts.at(-1).value,/reached the model's output limit and was cut off/);
+ }finally{global.fetch=old;p.dispose();}
+});
+
+test('a tool call cut off at the output limit is reported as such, not run', async()=>{
+ const old=global.fetch;let request;const parts=[];
+ global.fetch=async(url,opts)=>{
+  if(url.includes('/models'))return Response.json(catalog);
+  request=JSON.parse(opts.body);
+  const call={choices:[{delta:{tool_calls:[{index:0,id:'c1',function:{name:'write_file',arguments:'{"path":"a.py","content":"def f'}}]},finish_reason:'length'}]};
+  return new Response('data: '+JSON.stringify(call)+'\n\ndata: [DONE]\n\n');
+ };
+ const p=new OpperChatModelProvider({peekApiKey:async()=> 'synthetic',handleFailure:async()=>{}});
+ try{
+  await p.provideLanguageModelChatResponse(model,[{role:1,content:[new Text('Hi')]}],{tools:[{name:'write_file',description:'w',inputSchema:{type:'object'}}]},{report:part=>parts.push(part)},token);
+  assert.equal(request.max_tokens,2000);
+  assert.ok(parts.every(x=>!(x instanceof ToolCall)));
+  assert.match(parts[0].value,/"write_file" was cut off at the model's output limit/);
+  assert.match(parts.at(-1).value,/output limit of 2,000 tokens/);
+ }finally{global.fetch=old;p.dispose();}
+});
