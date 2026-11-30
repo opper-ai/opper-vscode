@@ -38,6 +38,7 @@ Requires VS Code 1.104 or later.
 npm install
 npm run compile
 npm test
+npm run test:e2e   # real VS Code against a mock gateway
 ```
 
 Press **F5** to open an Extension Development Host.

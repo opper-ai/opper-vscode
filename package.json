@@ -162,11 +162,13 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc -p . --noEmit false && node --test test/*.test.js",
     "vscode:prepublish": "npm run typecheck && node esbuild.js --production",
-    "postinstall": "patch-package --error-on-fail"
+    "postinstall": "patch-package --error-on-fail",
+    "test:e2e": "node esbuild.js && node test/e2e/run.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.104.0",
+    "@vscode/test-electron": "^2.5.2",
     "esbuild": "^0.25.0",
     "patch-package": "8.0.1",
     "typescript": "^5.6.0"

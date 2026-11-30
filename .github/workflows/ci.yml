@@ -20,3 +20,27 @@ jobs:
       # Packaging is part of the contract: a manifest that tests fine can still
       # fail to package (bad category, missing icon, ignored file).
       - run: npx @vscode/vsce package --no-dependencies --out /tmp/ci.vsix
+
+  e2e:
+    # The bundled extension in a real VS Code against a local mock gateway:
+    # activation, model listing through vscode.lm, a tool round trip, and the
+    # requests that reach the gateway. Oldest supported VS Code and current.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode: ['1.104.0', stable]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .vscode-test
+          key: vscode-${{ matrix.vscode }}-${{ matrix.vscode == 'stable' && github.run_id || 'pinned' }}
+      - run: xvfb-run -a npm run test:e2e
+        env:
+          OPPER_E2E_VSCODE: ${{ matrix.vscode }}
