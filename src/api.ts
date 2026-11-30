@@ -5,6 +5,7 @@
  */
 
 import { DONE, SSEDecoder, parseChunk } from './sse';
+import type { CompletionUsage } from './usage';
 
 /**
  * The retention facts behind `opper.zdr`. Each is `true` when content is held
@@ -28,6 +29,8 @@ export interface ZdrFacts {
 export interface OpperMeta {
 	/** What this entry IS — the three things a caller may put in `model`. */
 	kind: 'model' | 'pool' | 'dynamic_route';
+	/** Human name, e.g. "Claude Haiku 5.5". */
+	display_name?: string;
 	/**
 	 * Catalog modality: "llm" or "embedding". The listing carries both, and
 	 * this is the only reliable way to tell them apart — a large share of the
@@ -111,7 +114,8 @@ export interface ChatCompletionChunk {
 		};
 		finish_reason?: string | null;
 	}[];
-	usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+	/** Final chunk only, with an empty `choices`; see usage.ts. */
+	usage?: CompletionUsage;
 	error?: { message?: string; type?: string; code?: string };
 }
 
@@ -128,6 +132,19 @@ export class OpperApiError extends Error {
 	}
 }
 
+// Bundled by esbuild; resolves to the repository's package.json from out/ in tests.
+const EXTENSION_VERSION: string = (require('../package.json') as { version: string }).version;
+let userAgent = `opper-vscode/${EXTENSION_VERSION}`;
+
+/**
+ * Adds the editor's version after the extension's. task-api matches the
+ * `opper-vscode` token and reports its `/version`, so support can tell which
+ * release a request came from.
+ */
+export function setHostVersion(vscodeVersion: string): void {
+	userAgent = `opper-vscode/${EXTENSION_VERSION} vscode/${vscodeVersion}`;
+}
+
 export class OpperClient {
 	constructor(
 		private readonly baseUrl: string,
@@ -142,7 +159,7 @@ export class OpperClient {
 		return {
 			Authorization: `Bearer ${this.apiKey}`,
 			'Content-Type': 'application/json',
-			'User-Agent': 'opper-vscode',
+			'User-Agent': userAgent,
 		};
 	}
 

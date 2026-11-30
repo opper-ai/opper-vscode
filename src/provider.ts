@@ -1,13 +1,14 @@
 import { reasoningOptions } from './effort';
 import { chooseEffort, savedEffort } from './effort-control';
 import { ModelCatalog } from './model-catalog';
-import { contextSummary, estimateTokens, promptEstimate } from './context';
+import { contextLimits, contextSummary, estimateTokens, promptEstimate } from './context';
 import { credentialError } from './login-errors';
 import * as vscode from 'vscode';
 
 import { OpperApiError, OpperClient, type OpenAIToolCallDelta } from './api';
 import { DEFAULT_FILTER, kindQuery, toChatInformation, type CatalogFilter } from './catalog';
 import { toOpenAIMessages, toOpenAITools } from './messages';
+import { ZERO, accumulate, formatCost, usageLines, type UsageTotals } from './usage';
 import type { Auth } from './auth';
 
 /**
@@ -26,21 +27,30 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 	private budgetDetail?: string;
 	onUsage?: () => void;
 	private contextDetail = 'Send a message using an Opper model to see the last request’s context estimate.';
+	private usage: UsageTotals = ZERO;
+	private contextText = '$(info) Opper';
 	constructor(private readonly auth: Auth) {
 		this.contextItem.command = 'opper.budget';
 		this.contextItem.name = 'Opper usage and budget';
 		this.contextItem.text = '$(info) Opper';
 		this.contextItem.show();
 	}
-	resetContext(): void { this.contextItem.text = '$(info) Opper'; this.contextDetail = 'Send a message using an Opper model to see the last request’s context estimate.'; this.updateTooltip(); }
-	setBudget(summary?: string): void { this.budgetDetail=summary; this.updateTooltip(); }
-	private updateTooltip(): void { this.contextItem.tooltip=[this.budgetDetail ?? 'Click to view your allowance.',this.contextDetail].join('\n\n'); }
-	showContext(): void { void vscode.window.showInformationMessage(this.contextDetail); }
+	resetContext(): void { this.contextText = '$(info) Opper'; this.contextDetail = 'Send a message using an Opper model to see the last request’s context estimate.'; this.render(); }
+	/** Starts the window's cost total again. */
+	resetUsage(): void { this.usage = ZERO; this.render(); }
+	setBudget(summary?: string): void { this.budgetDetail=summary; this.render(); }
+	/** Re-reads `opper.showCostInStatusBar`. */
+	render(): void {
+		const cost = this.usage.requests > 0 && vscode.workspace.getConfiguration('opper').get<boolean>('showCostInStatusBar', false);
+		this.contextItem.text = cost ? `${this.contextText} · ${formatCost(this.usage.costUsd)}` : this.contextText;
+		this.contextItem.tooltip = [this.budgetDetail ?? 'Click to view your allowance.', [this.contextDetail, ...usageLines(this.usage)].join('\n')].join('\n\n');
+	}
+	showContext(): void { void vscode.window.showInformationMessage([this.contextDetail, ...usageLines(this.usage)].join('\n')); }
 	private reportContext(model: vscode.LanguageModelChatInformation, used: number, actual: boolean, hasMedia: boolean): void {
 		this.contextDetail = contextSummary(model.id, used, model.maxInputTokens, actual, hasMedia);
 		const pct = Math.round(100 * used / model.maxInputTokens);
-		this.contextItem.text = hasMedia && !actual ? '$(info) Opper: context estimate' : `$(info) Opper: ${actual ? '' : '~'}${pct}% input`;
-		this.updateTooltip();
+		this.contextText = hasMedia && !actual ? '$(info) Opper: context estimate' : `$(info) Opper: ${actual ? '' : '~'}${pct}% input`;
+		this.render();
 		this.onUsage?.();
 		this.contextItem.show();
 	}
@@ -138,13 +148,18 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 		const allowed = toChatInformation(entries, readFilter());
 		const current = allowed.find(entry => entry.id === model.id);
 		if (!current) { this.refresh(); throw new Error('This model is no longer available for this key. Select another Opper model.'); }
+		const entry = entries.find(e => e.id === current.id)!;
+		const limits = contextLimits(entry.context_length, entry.opper?.max_output_tokens);
 		const body: Record<string, unknown> = {
-			...reasoningOptions(entries.find(entry => entry.id === current.id)!, options.modelOptions, savedEffort(origin, current.id)),
+			...reasoningOptions(entry, options.modelOptions, savedEffort(origin, current.id)),
 			model: current.id,
 			messages: toOpenAIMessages(messages),
-			max_tokens: current.maxOutputTokens,
 		};
-		delete body.max_completion_tokens; // Use one output limit controlled by catalog metadata.
+		// One output limit, controlled by catalog metadata. Without a catalog cap
+		// none is sent and the provider's default applies.
+		delete body.max_tokens;
+		delete body.max_completion_tokens;
+		if (limits?.send) body.max_tokens = limits.output;
 		const tools = toOpenAITools(options.tools);
 		if (tools) {
 			body.tools = tools;
@@ -154,10 +169,18 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 		this.reportContext(current, estimated.tokens, false, estimated.hasMedia);
 
 		const pending = new ToolCallAccumulator();
+		let truncated = false;
 
 			for await (const chunk of client.streamChat(body, connection.signal)) {
-				if (Number.isSafeInteger(chunk.usage?.prompt_tokens) && chunk.usage!.prompt_tokens! >= 0) {
-					this.reportContext(current, chunk.usage!.prompt_tokens!, true, false);
+				if (chunk.usage) {
+					// Read before the choice-less guard below: the usage chunk
+					// arrives with an empty choices array.
+					this.usage = accumulate(this.usage, chunk.usage);
+					if (Number.isSafeInteger(chunk.usage.prompt_tokens) && chunk.usage.prompt_tokens! >= 0) {
+						this.reportContext(current, chunk.usage.prompt_tokens!, true, false);
+					} else {
+						this.render();
+					}
 				}
 				const choice = chunk.choices?.[0];
 				if (!choice) {
@@ -173,12 +196,19 @@ export class OpperChatModelProvider implements vscode.LanguageModelChatProvider 
 				// Tool calls stream as fragments of a JSON string; they are only
 				// parseable once the model says it is done calling.
 				if (choice.finish_reason) {
-					pending.flush(progress);
+					truncated ||= choice.finish_reason === 'length';
+					pending.flush(progress, truncated);
 				}
 			}
 			// A stream that ends without a finish_reason still owes us whatever
 			// it accumulated.
-			pending.flush(progress);
+			pending.flush(progress, truncated);
+			if (truncated) {
+				// Otherwise a reply that hit the cap just stops mid-sentence.
+				progress.report(new vscode.LanguageModelTextPart(
+					`\n\n[Opper: the reply reached the model's output limit${body.max_tokens ? ` of ${Number(body.max_tokens).toLocaleString('en-US')} tokens` : ''} and was cut off.]\n`,
+				));
+			}
 		} catch (err) {
 			if (token.isCancellationRequested) {
 				return;
@@ -218,7 +248,7 @@ class ToolCallAccumulator {
 		}
 	}
 
-	flush(progress: vscode.Progress<vscode.LanguageModelResponsePart>): void {
+	flush(progress: vscode.Progress<vscode.LanguageModelResponsePart>, truncated = false): void {
 		for (const [index, slot] of this.byIndex) {
 			if (!slot.name) {
 				continue;
@@ -232,7 +262,9 @@ class ToolCallAccumulator {
 				// wrong input, or dropping it so the turn just stalls.
 				progress.report(
 					new vscode.LanguageModelTextPart(
-						`\n[opper: tool call "${slot.name}" arrived with unparseable arguments and was not run]\n`,
+						truncated
+							? `\n[Opper: tool call "${slot.name}" was cut off at the model's output limit and was not run]\n`
+							: `\n[Opper: tool call "${slot.name}" arrived with unparseable arguments and was not run]\n`,
 					),
 				);
 				this.byIndex.delete(index);

@@ -1,5 +1,28 @@
 # Change Log
 
+## 0.3.0
+
+### Fixes
+
+- Copilot's system prompt now reaches the model as a system message. It was
+  sent as a user turn.
+- Models whose output limit equals their context window are listed again (249
+  chat models and pools were hidden). Their reply gets a reserve out of the window.
+- Models without a catalog output limit no longer get a guessed 4,096-token
+  cap, which cut long agent tool calls short. The provider's default applies.
+- A reply or tool call cut off at the output limit now says so.
+
+### Improvements
+
+- Pools show their display name, e.g. **Claude Haiku 5.5**, with the pool id in
+  the detail line. Concrete models and routes keep their ids.
+- The Opper status item's tooltip shows the last request's cost and cache reads
+  and this window's total. Set `opper.showCostInStatusBar` to show the total in
+  the status bar too. **Opper: Reset Usage Cost** starts it again.
+- Requests send `opper-vscode/<version> vscode/<version>` as the user agent.
+- CI runs the extension in a real VS Code (oldest supported and stable) against
+  a mock gateway.
+
 ## 0.2.2
 
 - Show organization-scoped personal allowances without a placeholder project.

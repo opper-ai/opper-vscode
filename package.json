@@ -3,7 +3,7 @@
   "displayName": "Opper",
   "description": "Use your organization\u2019s Opper models in VS Code chat, with browser sign-in and project usage tracking.",
   "icon": "images/icon.png",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "opperai",
   "license": "MIT",
   "engines": {
@@ -77,6 +77,11 @@
         "category": "Opper"
       },
       {
+        "command": "opper.resetUsage",
+        "title": "Reset Usage Cost",
+        "category": "Opper"
+      },
+      {
         "command": "opper.budget",
         "title": "Show Budget",
         "category": "Opper"
@@ -110,6 +115,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "List your org's deployed **dynamic routes** as `dynamic/<name>`. The routing graph picks the model per request."
+        },
+        "opper.showCostInStatusBar": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Add what Opper requests in this window have cost to the **Opper** status bar item, e.g. `Opper: 4% input \u00b7 $0.12`. The cost is always in the item's tooltip. Copilot's own usage readout stays at zero for third-party providers, so this is where the gateway's figures appear."
         },
         "opper.login.clientId": {
           "type": "string",
@@ -152,11 +162,13 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc -p . --noEmit false && node --test test/*.test.js",
     "vscode:prepublish": "npm run typecheck && node esbuild.js --production",
-    "postinstall": "patch-package --error-on-fail"
+    "postinstall": "patch-package --error-on-fail",
+    "test:e2e": "node esbuild.js && node test/e2e/run.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.104.0",
+    "@vscode/test-electron": "^2.5.2",
     "esbuild": "^0.25.0",
     "patch-package": "8.0.1",
     "typescript": "^5.6.0"

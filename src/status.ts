@@ -128,6 +128,7 @@ export async function manageCommand(auth: Auth, baseUrl: string, filter: Catalog
 			{ label: 'Show budget' },
 			{ label: 'Refresh allowed models' },
 			{ label: 'Show last request context' },
+			{ label: 'Reset usage cost', description: 'Start this window’s request and cost total again' },
 			{ label: 'Sign in with Opper' },
 			{ label: 'Renew sign-in' },
 			...(auth.hasPendingSave ? [{ label: 'Retry saving sign-in' }] : []),

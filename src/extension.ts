@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { setHostVersion } from './api';
 import { BudgetView } from './budget-view';
 import { Auth } from './auth';
 import { OpperChatModelProvider, baseUrl, readFilter } from './provider';
@@ -9,6 +10,7 @@ import { chooseKinds, manageCommand } from './status';
 const VENDOR = 'opper';
 
 export function activate(context: vscode.ExtensionContext): void {
+	setHostVersion(vscode.version);
 	const auth = new Auth(context.secrets);
  const updateRecovery = () => vscode.commands.executeCommand('setContext', 'opper.hasPendingSave', auth.hasPendingSave);
  void updateRecovery();
@@ -30,6 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('opper.budget', () => budget.show()),
 		vscode.commands.registerCommand('opper.setThinkingEffort', () => run(() => provider.setThinkingEffort())),
 		vscode.commands.registerCommand('opper.context', () => provider.showContext()),
+		vscode.commands.registerCommand('opper.resetUsage', () => provider.resetUsage()),
 		vscode.window.onDidChangeWindowState(state => {
 			if (state.focused && Date.now() - lastFocusRefresh > 60000) { lastFocusRefresh = Date.now(); provider.refresh(); void budget.refresh(); }
 		}),
@@ -58,6 +61,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
 		// A changed base URL or filter changes the catalogue too.
 		vscode.workspace.onDidChangeConfiguration((e) => {
+			if (e.affectsConfiguration('opper.showCostInStatusBar')) {
+				provider.render();
+				return;
+			}
 			if (e.affectsConfiguration('opper')) {
 				provider.resetContext();
 				provider.refresh();

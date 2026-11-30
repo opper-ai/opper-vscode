@@ -2,11 +2,31 @@
 export function estimateTokens(text: string): number {
 	return Math.ceil(Buffer.byteLength(text, 'utf8') / 3);
 }
-export function contextLimits(context: number | undefined, output: number | undefined): { input: number; output: number } | undefined {
+/** Output reserved when the catalog gives no usable cap: a quarter of the window, at most this. */
+const MAX_RESERVE = 32768;
+
+export interface ContextLimits {
+	input: number;
+	output: number;
+	/**
+	 * Whether `output` comes from the catalog and belongs in the request as
+	 * `max_tokens`. False when the catalog names no cap: the gateway and the
+	 * provider then apply their own default, which beats a guessed cap that
+	 * cuts agent tool calls short.
+	 */
+	send: boolean;
+}
+
+export function contextLimits(context: number | undefined, output: number | undefined): ContextLimits | undefined {
 	if (!Number.isSafeInteger(context) || context! <= 1) return undefined;
-	const reserve = output === undefined ? Math.min(4096, Math.max(1, Math.floor(context! / 4))) : output;
-	if (!Number.isSafeInteger(reserve) || reserve <= 0 || reserve >= context!) return undefined;
-	return { input: context! - reserve, output: reserve };
+	const reserve = Math.min(MAX_RESERVE, Math.max(1, Math.floor(context! / 4)));
+	if (output === undefined) return { input: context! - reserve, output: reserve, send: false };
+	if (!Number.isSafeInteger(output) || output <= 0) return undefined;
+	// A cap at or above the window means the reply shares it with the prompt,
+	// as many open models are listed. Carve a reserve out of the window rather
+	// than hide the model.
+	const cap = output < context! ? output : reserve;
+	return { input: context! - cap, output: cap, send: true };
 }
 export function promptEstimate(body: Record<string, unknown>): { tokens: number; hasMedia: boolean } {
 	let hasMedia = false;

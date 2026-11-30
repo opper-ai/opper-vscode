@@ -1,6 +1,13 @@
 # Release checks
 
-Run `npm ci`, `npm test`, and `npx @vscode/vsce package --no-dependencies`.
+Run `npm ci`, `npm test`, `npm run test:e2e`, and `npx @vscode/vsce package --no-dependencies`.
+
+`npm run test:e2e` starts a mock of the Opper gateway on 127.0.0.1, downloads
+VS Code (`OPPER_E2E_VSCODE`, default `stable`, cached in `.vscode-test/`) and
+drives the bundled extension through the `vscode.lm` API: model listing, a
+tool round trip, and the requests the gateway receives. Set
+`OPPER_E2E_VSCODE_PATH` to the `Code` binary of an installed VS Code to skip the
+download. CI runs it on the oldest supported VS Code and on stable.
 The published login SDK is pinned; `patches/README.md` describes the cancellation patch.
 
 In an Extension Development Host:

@@ -26,7 +26,7 @@ Pools offer only efforts shared by their allowed members. Dynamic routes and mod
 
 ## Usage and budget
 
-Hover over **Opper** in the status bar for a usage summary. Click it to see your project’s spending, allowance, remaining amount, and reset date, where configured.
+Hover over **Opper** in the status bar for a usage summary, including the last request's cost and what this window has cost so far (Copilot's own usage readout stays at zero for other providers' models). Set `opper.showCostInStatusBar` to show that total in the status bar. Click it to see your project’s spending, allowance, remaining amount, and reset date, where configured.
 
 Organization billing details appear only when you have permission to view them.
 
@@ -38,6 +38,7 @@ Requires VS Code 1.104 or later.
 npm install
 npm run compile
 npm test
+npm run test:e2e   # real VS Code against a mock gateway
 ```
 
 Press **F5** to open an Extension Development Host.
