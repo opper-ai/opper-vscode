@@ -140,3 +140,15 @@ test('a tool call cut off at the output limit is reported as such, not run', asy
   assert.match(parts.at(-1).value,/output limit of 2,000 tokens/);
  }finally{global.fetch=old;p.dispose();}
 });
+
+test('requests carry the extension and editor versions in the user agent', async()=>{
+ const old=global.fetch;const agents=[];
+ global.fetch=async(url,opts)=>{agents.push(opts.headers['User-Agent']);return url.includes('/models')?Response.json(catalog):new Response('data: [DONE]\n\n');};
+ const api=require('../out/api.js');const version=require('../package.json').version;
+ const p=new OpperChatModelProvider({peekApiKey:async()=> 'synthetic',handleFailure:async()=>{}});
+ try{
+  api.setHostVersion('1.145.2');
+  await p.provideLanguageModelChatResponse(model,[{role:1,content:[new Text('Hi')]}],{},{report(){}},token);
+  assert.deepEqual([...new Set(agents)],[`opper-vscode/${version} vscode/1.145.2`]);
+ }finally{global.fetch=old;p.dispose();}
+});

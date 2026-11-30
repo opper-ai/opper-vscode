@@ -128,6 +128,19 @@ export class OpperApiError extends Error {
 	}
 }
 
+// Bundled by esbuild; resolves to the repository's package.json from out/ in tests.
+const EXTENSION_VERSION: string = (require('../package.json') as { version: string }).version;
+let userAgent = `opper-vscode/${EXTENSION_VERSION}`;
+
+/**
+ * Adds the editor's version after the extension's. task-api matches the
+ * `opper-vscode` token and reports its `/version`, so support can tell which
+ * release a request came from.
+ */
+export function setHostVersion(vscodeVersion: string): void {
+	userAgent = `opper-vscode/${EXTENSION_VERSION} vscode/${vscodeVersion}`;
+}
+
 export class OpperClient {
 	constructor(
 		private readonly baseUrl: string,
@@ -142,7 +155,7 @@ export class OpperClient {
 		return {
 			Authorization: `Bearer ${this.apiKey}`,
 			'Content-Type': 'application/json',
-			'User-Agent': 'opper-vscode',
+			'User-Agent': userAgent,
 		};
 	}
 

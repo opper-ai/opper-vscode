@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { setHostVersion } from './api';
 import { BudgetView } from './budget-view';
 import { Auth } from './auth';
 import { OpperChatModelProvider, baseUrl, readFilter } from './provider';
@@ -9,6 +10,7 @@ import { chooseKinds, manageCommand } from './status';
 const VENDOR = 'opper';
 
 export function activate(context: vscode.ExtensionContext): void {
+	setHostVersion(vscode.version);
 	const auth = new Auth(context.secrets);
  const updateRecovery = () => vscode.commands.executeCommand('setContext', 'opper.hasPendingSave', auth.hasPendingSave);
  void updateRecovery();
