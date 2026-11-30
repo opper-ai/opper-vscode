@@ -41,11 +41,31 @@ export function toOpenAIMessages(
 	for (const message of messages) {
 		if (message.role === vscode.LanguageModelChatMessageRole.Assistant) {
 			pushAssistant(out, message);
-		} else {
+		} else if (message.role === vscode.LanguageModelChatMessageRole.User) {
 			pushUser(out, message);
+		} else {
+			pushSystem(out, message);
 		}
 	}
 	return out;
+}
+
+/**
+ * Copilot Chat hands providers its system prompt with role 3, the proposed
+ * `LanguageModelChatMessageRole.System`, which the stable typings do not
+ * declare. Any role that is neither User nor Assistant is that prompt; sending
+ * it as a user turn costs the model the instruction priority it was written for.
+ */
+function pushSystem(out: OpenAIMessage[], message: vscode.LanguageModelChatRequestMessage): void {
+	let text = '';
+	for (const part of message.content) {
+		if (part instanceof vscode.LanguageModelTextPart) {
+			text += part.value;
+		}
+	}
+	if (text) {
+		out.push({ role: 'system', content: text });
+	}
 }
 
 function pushAssistant(
