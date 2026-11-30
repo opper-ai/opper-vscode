@@ -56,7 +56,7 @@ exports.run = async () => {
 	assert.deepEqual(first.body.messages.map((m) => m.role), ['user']);
 	assert.equal(first.body.max_tokens, 64000);
 	assert.equal(first.body.stream_options.include_usage, true);
-	assert.match(first.userAgent, new RegExp(`^opper-vscode/${ext.packageJSON.version.replace(/\./g, '\\.')} vscode/${vscode.version.replace(/\./g, '\\.')}$`));
+	assert.equal(first.userAgent, `opper-vscode/${ext.packageJSON.version} vscode/${vscode.version}`);
 	assert.deepEqual(second.body.messages.map((m) => m.role), ['user', 'assistant', 'tool']);
 	assert.equal(second.body.messages[2].tool_call_id, 'call_1');
 	assert.equal('max_tokens' in third.body, false, 'no guessed output cap');
