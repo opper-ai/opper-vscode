@@ -127,6 +127,19 @@ test('pool and pinned model stay distinguishable in the picker', () => {
 	assert.strictEqual(pool.family, 'opper-pool');
 });
 
+test('a pool shows its display name, keeps its id in the detail, and falls back on a clash', () => {
+	const named = { ...POOL, opper: { ...POOL.opper, display_name: 'Claude Sonnet 4.5' } };
+	const [pool, row] = map([CHAT, named]);
+	assert.strictEqual(pool.id, 'claude-sonnet-4.5');
+	assert.strictEqual(pool.name, 'Claude Sonnet 4.5');
+	assert.match(pool.detail, /^claude-sonnet-4\.5 · Pool of 2/);
+	// Concrete rows keep the id even when the API names them.
+	assert.strictEqual(map([{ ...CHAT, opper: { ...CHAT.opper, display_name: 'Claude Sonnet 4.5' } }])[0].name, CHAT.id);
+	const twin = { ...named, id: 'claude-sonnet-4.5-eu' };
+	assert.deepStrictEqual(map([named, twin]).map((m) => m.name), ['claude-sonnet-4.5', 'claude-sonnet-4.5-eu']);
+	assert.strictEqual(row.name, CHAT.id);
+});
+
 test('residency and ZDR surface in the picker detail line', () => {
 	const m = map([CHAT])[0];
 	assert.strictEqual(m.detail, 'anthropic · Germany · ZDR');

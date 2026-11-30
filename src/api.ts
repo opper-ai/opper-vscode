@@ -28,6 +28,8 @@ export interface ZdrFacts {
 export interface OpperMeta {
 	/** What this entry IS — the three things a caller may put in `model`. */
 	kind: 'model' | 'pool' | 'dynamic_route';
+	/** Human name, e.g. "Claude Haiku 5.5". */
+	display_name?: string;
 	/**
 	 * Catalog modality: "llm" or "embedding". The listing carries both, and
 	 * this is the only reliable way to tell them apart — a large share of the

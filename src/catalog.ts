@@ -69,10 +69,15 @@ export function toChatInformation(
 	// catalog rows — the entries most specific to this org end up hardest to
 	// find. Stable within a rank, so the gateway's featured-first ordering
 	// survives among the concrete models.
-	return out
+	const sorted = out
 		.map((e, i) => ({ ...e, i }))
 		.sort((a, b) => a.rank - b.rank || a.i - b.i)
 		.map((e) => e.info);
+	// A display name that two entries share would make them indistinguishable;
+	// those fall back to their ids.
+	const uses = new Map<string, number>();
+	for (const info of sorted) uses.set(info.name, (uses.get(info.name) ?? 0) + 1);
+	return sorted.map((info) => (info.name !== info.id && uses.get(info.name)! > 1 ? { ...info, name: info.id } : info));
 }
 
 function mapEntry(
@@ -108,10 +113,11 @@ function mapEntry(
 
 	return {
 		id: entry.id,
-		// The id IS the name users type and the thing that disambiguates
-		// `anthropic/claude-sonnet-4.5` (pinned provider) from the pool
-		// `claude-sonnet-4.5` (load-balanced). Prettifying would collapse them.
-		name: entry.id,
+		// A pool reads as the model it is ("Claude Sonnet 4.5"), with its id
+		// leading the detail line. Concrete rows and routes keep the id as their
+		// name: it is what disambiguates `anthropic/claude-sonnet-4.5` (pinned
+		// provider) from the pool, and a display name would collapse them.
+		name: kind === 'pool' && meta?.display_name?.trim() ? meta.display_name.trim() : entry.id,
 		family: familyOf(entry, kind),
 		version: meta?.version !== undefined ? String(meta.version) : '1',
 		// context_length bounds the whole exchange, so the reply has to come
@@ -190,6 +196,7 @@ function detailOf(entry: OpperCompatModel, kind: string): string {
 	const bits: string[] = [];
 
 	if (kind === 'pool') {
+		if (meta?.display_name?.trim()) bits.push(entry.id);
 		bits.push(`Pool of ${meta?.members?.length ?? 0}`);
 	} else if (kind === 'dynamic_route') {
 		bits.push(meta?.version !== undefined ? `Route v${meta.version}` : 'Route');
